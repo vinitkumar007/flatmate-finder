@@ -2,29 +2,30 @@ package com.flatmate.service;
 
 import com.flatmate.dto.Suggestion;
 import com.flatmate.exception.ApiException;
+import com.flatmate.model.Block;
+import com.flatmate.model.MatchRequest;
 import com.flatmate.model.Profile;
+import com.flatmate.repository.BlockRepository;
+import com.flatmate.repository.MatchRequestRepository;
 import com.flatmate.repository.ProfileRepository;
 import org.springframework.stereotype.Service;
-import com.flatmate.model.MatchRequest;
-import com.flatmate.repository.MatchRequestRepository;
-import com.flatmate.model.Block;
-import com.flatmate.repository.BlockRepository;
-
-import java.util.HashSet;
-import java.util.Set;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 @Service
 public class MatchService {
 
-        private final ProfileRepository profiles;
+    private final ProfileRepository profiles;
     private final MatchRequestRepository requests;
+    private final BlockRepository blocks;
 
-    public MatchService(ProfileRepository profiles, MatchRequestRepository requests) {
+    public MatchService(ProfileRepository profiles, MatchRequestRepository requests, BlockRepository blocks) {
         this.profiles = profiles;
         this.requests = requests;
+        this.blocks = blocks;
     }
 
     public static int score(Profile a, Profile b) {
@@ -85,13 +86,16 @@ public class MatchService {
         return age >= p.getPrefMinAge() && age <= p.getPrefMaxAge();
     }
 
-        public List<Suggestion> suggestions(Long me) {
+    public List<Suggestion> suggestions(Long me) {
         Profile mine = profiles.findById(me)
                 .orElseThrow(() -> new ApiException(400, "Pehle apna profile complete karo"));
 
         Set<Long> hidden = new HashSet<>();
         for (MatchRequest r : requests.involving(me)) {
             hidden.add(r.getSenderId().equals(me) ? r.getReceiverId() : r.getSenderId());
+        }
+        for (Block b : blocks.involving(me)) {
+            hidden.add(b.getBlockerId().equals(me) ? b.getBlockedId() : b.getBlockerId());
         }
 
         List<Suggestion> out = new ArrayList<>();
