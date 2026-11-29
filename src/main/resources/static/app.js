@@ -1,20 +1,24 @@
 'use strict';
 
-const S = { token: sessionStorage.getItem('token') };
+const S = { token: sessionStorage.getItem('token'), role: sessionStorage.getItem('role') };
 let chatTimer = null;
 
 const $main = document.getElementById('main');
 const $nav = document.getElementById('nav');
 const $toast = document.getElementById('toast');
 
-function saveToken(t) {
+function saveToken(t, role) {
   S.token = t;
+  S.role = role;
   sessionStorage.setItem('token', t);
+  sessionStorage.setItem('role', role);
 }
 
 function clearToken() {
   S.token = null;
+  S.role = null;
   sessionStorage.removeItem('token');
+  sessionStorage.removeItem('role');
 }
 
 function stopChat() {
@@ -100,7 +104,7 @@ function viewAuth(mode = 'login', email = '') {
 
     if (mode === 'login') {
       const d = await api('POST', '/api/auth/login', { email: emailIn.value, password: passIn.value });
-      saveToken(d.accessToken);
+      saveToken(d.accessToken, d.role);
       viewHome();
     } else if (mode === 'register') {
       const d = await api('POST', '/api/auth/register', { email: emailIn.value, password: passIn.value });
@@ -134,13 +138,15 @@ function viewAuth(mode = 'login', email = '') {
 
 function setNav() {
   stopChat();
-  $nav.replaceChildren(
+  const items = [
     btn('Suggestions', viewSuggestions, 'link'),
     btn('Requests', viewRequests, 'link'),
     btn('Connections', viewConnections, 'link'),
     btn('Mera profile', viewProfile, 'link'),
-    btn('Logout', logout, 'link')
-  );
+  ];
+  if (S.role === 'ADMIN') items.push(btn('Admin', viewAdmin, 'link'));
+  items.push(btn('Logout', logout, 'link'));
+  $nav.replaceChildren(...items);
 }
 
 function logout() {
@@ -276,7 +282,18 @@ async function viewSuggestions() {
         const d = await api('POST', '/api/requests/send/' + s.userId);
         toast(d.message);
         card.remove();
-      })
+      }),
+      btn('Block', async () => {
+        const d = await api('POST', '/api/block/' + s.userId);
+        toast(d.message);
+        card.remove();
+      }, 'danger'),
+      btn('Report', async () => {
+        const reason = prompt('Report ki wajah likho:');
+        if (!reason || !reason.trim()) return;
+        const d = await api('POST', '/api/report/' + s.userId, { reason });
+        toast(d.message);
+      }, 'danger')
     );
     return card;
   }));
@@ -324,14 +341,21 @@ async function viewConnections() {
     return;
   }
 
-  $main.replaceChildren(head, ...list.map(c =>
-    h('div', { class: 'card' },
+  $main.replaceChildren(head, ...list.map(c => {
+    const card = h('div', { class: 'card' },
       h('h3', {}, c.name),
       h('p', {}, 'Area: ' + c.area),
       h('p', {}, 'Phone: ' + c.phone),
-      btn('Chat karo', () => viewChat(c.userId, c.name))
-    )
-  ));
+      btn('Chat karo', () => viewChat(c.userId, c.name)),
+      btn('Block', async () => {
+        if (!confirm(c.name + ' ko block karna hai?')) return;
+        const d = await api('POST', '/api/block/' + c.userId);
+        toast(d.message);
+        card.remove();
+      }, 'danger')
+    );
+    return card;
+  }));
 }
 
 async function viewChat(userId, name) {
@@ -370,6 +394,36 @@ async function viewChat(userId, name) {
 
   await load();
   chatTimer = setInterval(() => { load().catch(stopChat); }, 4000);
+}
+
+async function viewAdmin() {
+  setNav();
+
+  const list = await api('GET', '/api/admin/reports');
+  const head = h('h2', {}, 'Open reports');
+
+  if (!list.length) {
+    $main.replaceChildren(head, h('p', { class: 'card muted' }, 'Koi open report nahi hai.'));
+    return;
+  }
+
+  $main.replaceChildren(head, ...list.map(r => {
+    const card = h('div', { class: 'card' },
+      h('p', {}, 'User #' + r.reportedId + ' ko User #' + r.reporterId + ' ne report kiya'),
+      h('p', { class: 'muted' }, 'Wajah: ' + r.reason),
+      btn('User ko ban karo', async () => {
+        if (!confirm('User #' + r.reportedId + ' ko ban karna hai?')) return;
+        const d = await api('POST', '/api/admin/ban/' + r.reportedId);
+        toast(d.message);
+      }, 'danger'),
+      btn('Resolved mark karo', async () => {
+        const d = await api('POST', '/api/admin/reports/' + r.id + '/resolve');
+        toast(d.message);
+        card.remove();
+      })
+    );
+    return card;
+  }));
 }
 
 function viewHome() {
