@@ -10,6 +10,7 @@ import com.flatmate.repository.ProfileRepository;
 import com.flatmate.repository.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.flatmate.repository.BlockRepository;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -18,16 +19,17 @@ import java.util.Optional;
 @Service
 public class RequestService {
 
-    private static final int MAX_PENDING = 20;
-
-    private final MatchRequestRepository requests;
+        private final MatchRequestRepository requests;
     private final ProfileRepository profiles;
     private final UserRepository users;
+    private final BlockRepository blocks;
 
-    public RequestService(MatchRequestRepository requests, ProfileRepository profiles, UserRepository users) {
+    public RequestService(MatchRequestRepository requests, ProfileRepository profiles,
+                          UserRepository users, BlockRepository blocks) {
         this.requests = requests;
         this.profiles = profiles;
         this.users = users;
+        this.blocks = blocks;
     }
 
     @Transactional
