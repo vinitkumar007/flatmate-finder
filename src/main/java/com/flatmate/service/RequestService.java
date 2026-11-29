@@ -44,7 +44,9 @@ public class RequestService {
         users.findById(receiverId)
                 .filter(u -> u.isVerified() && !u.isBanned())
                 .orElseThrow(() -> new ApiException(404, "User nahi mila"));
-
+        if (blocks.existsBetween(me, receiverId)) {
+            throw new ApiException(403, "Ye action allowed nahi hai");
+        }
         if (!requests.between(me, receiverId).isEmpty()) {
             throw new ApiException(409, "Request pehle se maujood hai");
         }
