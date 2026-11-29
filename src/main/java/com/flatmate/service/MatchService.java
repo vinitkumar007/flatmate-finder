@@ -7,6 +7,8 @@ import com.flatmate.repository.ProfileRepository;
 import org.springframework.stereotype.Service;
 import com.flatmate.model.MatchRequest;
 import com.flatmate.repository.MatchRequestRepository;
+import com.flatmate.model.Block;
+import com.flatmate.repository.BlockRepository;
 
 import java.util.HashSet;
 import java.util.Set;
