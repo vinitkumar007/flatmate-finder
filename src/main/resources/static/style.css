@@ -79,7 +79,7 @@ select, textarea {
   border-radius: 4px; font: inherit; background: #ffffff;
 }
 
-button.link { background: none; color: #1b6ec2; margin: 0; padding: 6px 8px; }
+button.link { background: none; color: #1b6fc2c7; margin: 0; padding: 6px 8px; }
 button.link:hover { background: none; text-decoration: underline; }
 
 #toast {
