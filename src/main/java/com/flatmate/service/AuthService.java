@@ -2,16 +2,23 @@ package com.flatmate.service;
 
 import com.flatmate.dto.TokenResponse;
 import com.flatmate.exception.ApiException;
+import com.flatmate.model.RefreshToken;
 import com.flatmate.model.User;
+import com.flatmate.repository.RefreshTokenRepository;
 import com.flatmate.repository.UserRepository;
 import com.flatmate.security.JwtService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Base64;
+import java.util.HexFormat;
 
 @Service
 public class AuthService {
@@ -20,16 +27,20 @@ public class AuthService {
     private static final Duration OTP_VALID = Duration.ofMinutes(10);
     private static final int MAX_FAILED_LOGINS = 5;
     private static final Duration LOCK_TIME = Duration.ofMinutes(15);
+    private static final Duration REFRESH_VALID = Duration.ofDays(7);
 
     private final UserRepository users;
+    private final RefreshTokenRepository refreshTokens;
     private final PasswordEncoder encoder;
     private final OtpSender otpSender;
     private final JwtService jwt;
     private final SecureRandom random = new SecureRandom();
     private final String dummyHash;
 
-    public AuthService(UserRepository users, PasswordEncoder encoder, OtpSender otpSender, JwtService jwt) {
+    public AuthService(UserRepository users, RefreshTokenRepository refreshTokens, PasswordEncoder encoder,
+                       OtpSender otpSender, JwtService jwt) {
         this.users = users;
+        this.refreshTokens = refreshTokens;
         this.encoder = encoder;
         this.otpSender = otpSender;
         this.jwt = jwt;
@@ -117,10 +128,61 @@ public class AuthService {
             throw new ApiException(403, "Pehle OTP se email verify karo");
         }
 
-        return new TokenResponse(jwt.createAccessToken(u), u.getRole());
+        return issueTokens(u);
+    }
+
+    @Transactional(noRollbackFor = ApiException.class)
+    public TokenResponse refresh(String token) {
+        RefreshToken rt = refreshTokens.findByTokenHash(sha256(token))
+                .orElseThrow(() -> new ApiException(401, "Session galat hai, dobara login karo"));
+
+        if (rt.isRevoked()) {
+            refreshTokens.revokeAll(rt.getUserId());
+            throw new ApiException(401, "Session expire ho gaya, dobara login karo");
+        }
+        if (Instant.now().isAfter(rt.getExpiry())) {
+            throw new ApiException(401, "Session expire ho gaya, dobara login karo");
+        }
+
+        User u = users.findById(rt.getUserId())
+                .orElseThrow(() -> new ApiException(401, "Session galat hai, dobara login karo"));
+        if (u.isBanned() || !u.isVerified()) {
+            throw new ApiException(403, "Account allowed nahi hai");
+        }
+
+        rt.setRevoked(true);
+        return issueTokens(u);
+    }
+
+    @Transactional
+    public void logout(String token) {
+        refreshTokens.findByTokenHash(sha256(token)).ifPresent(rt -> rt.setRevoked(true));
+    }
+
+    private TokenResponse issueTokens(User u) {
+        byte[] raw = new byte[32];
+        random.nextBytes(raw);
+        String refresh = Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
+
+        RefreshToken rt = new RefreshToken();
+        rt.setUserId(u.getId());
+        rt.setTokenHash(sha256(refresh));
+        rt.setExpiry(Instant.now().plus(REFRESH_VALID));
+        refreshTokens.save(rt);
+
+        return new TokenResponse(jwt.createAccessToken(u), refresh, u.getRole());
     }
 
     private ApiException invalidLogin() {
         return new ApiException(401, "Email ya password galat hai");
+    }
+
+    private static String sha256(String s) {
+        try {
+            byte[] hash = MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(hash);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 }
