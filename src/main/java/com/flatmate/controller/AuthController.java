@@ -1,6 +1,7 @@
 package com.flatmate.controller;
 
 import com.flatmate.dto.LoginRequest;
+import com.flatmate.dto.RefreshRequest;
 import com.flatmate.dto.RegisterRequest;
 import com.flatmate.dto.TokenResponse;
 import com.flatmate.dto.VerifyRequest;
@@ -38,5 +39,16 @@ public class AuthController {
     @PostMapping("/login")
     public TokenResponse login(@Valid @RequestBody LoginRequest r) {
         return auth.login(r.email(), r.password());
+    }
+
+    @PostMapping("/refresh")
+    public TokenResponse refresh(@Valid @RequestBody RefreshRequest r) {
+        return auth.refresh(r.refreshToken());
+    }
+
+    @PostMapping("/logout")
+    public Map<String, String> logout(@Valid @RequestBody RefreshRequest r) {
+        auth.logout(r.refreshToken());
+        return Map.of("message", "Logout ho gaya");
     }
 }
