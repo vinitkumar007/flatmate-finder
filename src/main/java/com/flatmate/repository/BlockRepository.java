@@ -15,4 +15,7 @@ public interface BlockRepository extends JpaRepository<Block, Long> {
 
     @Query("select b from Block b where b.blockerId = :me or b.blockedId = :me")
     List<Block> involving(@Param("me") Long me);
+        Optional<Block> findByBlockerIdAndBlockedId(Long blockerId, Long blockedId);
+
+    List<Block> findByBlockerId(Long blockerId);
 }
