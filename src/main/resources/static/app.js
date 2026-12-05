@@ -160,8 +160,12 @@ function viewAuth(mode = 'login', email = '') {
     mode !== 'verify' ? h('label', {}, 'Password', passIn) : null,
     mode === 'register' ? h('p', { class: 'muted' }, 'Kam se kam 8 character: capital letter, small letter aur number zaroori hai.') : null,
     mode === 'verify' ? h('label', {}, 'OTP', otpIn) : null,
-    mode === 'verify' ? h('p', { class: 'muted' }, 'OTP abhi server ke terminal me dikhta hai.') : null,
-    h('button', { type: 'submit' }, titles[mode])
+    mode === 'verify' ? h('p', { class: 'muted' }, 'OTP aapke email par bheja gaya hai (10 minute tak chalega).') : null,
+    h('button', { type: 'submit' }, titles[mode]),
+    mode === 'verify' ? btn('OTP dobara bhejo', async () => {
+      const d = await api('POST', '/api/auth/resend-otp', { email: emailIn.value });
+      toast(d.message);
+    }, 'link') : null
   );
 
   const links = h('p', { class: 'muted' },
