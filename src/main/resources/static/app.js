@@ -180,6 +180,7 @@ function setNav() {
     btn('Requests', viewRequests, 'link'),
     btn('Connections', viewConnections, 'link'),
     btn('Mera profile', viewProfile, 'link'),
+    btn('Blocked', viewBlocked, 'link'),
   ];
   if (S.role === 'ADMIN') items.push(btn('Admin', viewAdmin, 'link'));
   items.push(btn('Logout', logout, 'link'));
@@ -460,6 +461,30 @@ async function viewAdmin() {
       }, 'danger'),
       btn('Resolved mark karo', async () => {
         const d = await api('POST', '/api/admin/reports/' + r.id + '/resolve');
+        toast(d.message);
+        card.remove();
+      })
+    );
+    return card;
+  }));
+}
+
+async function viewBlocked() {
+  setNav();
+
+  const list = await api('GET', '/api/blocks');
+  const head = h('h2', {}, 'Block kiye hue log');
+
+  if (!list.length) {
+    $main.replaceChildren(head, h('p', { class: 'card muted' }, 'Aapne kisi ko block nahi kiya.'));
+    return;
+  }
+
+  $main.replaceChildren(head, ...list.map(b => {
+    const card = h('div', { class: 'card' },
+      h('h3', {}, b.name),
+      btn('Unblock', async () => {
+        const d = await api('DELETE', '/api/block/' + b.userId);
         toast(d.message);
         card.remove();
       })
