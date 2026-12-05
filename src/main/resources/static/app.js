@@ -1,24 +1,32 @@
 'use strict';
 
-const S = { token: sessionStorage.getItem('token'), role: sessionStorage.getItem('role') };
+const S = {
+  token: sessionStorage.getItem('token'),
+  refresh: sessionStorage.getItem('refresh'),
+  role: sessionStorage.getItem('role'),
+};
 let chatTimer = null;
 
 const $main = document.getElementById('main');
 const $nav = document.getElementById('nav');
 const $toast = document.getElementById('toast');
 
-function saveToken(t, role) {
+function saveToken(t, role, refresh) {
   S.token = t;
   S.role = role;
+  S.refresh = refresh;
   sessionStorage.setItem('token', t);
   sessionStorage.setItem('role', role);
+  sessionStorage.setItem('refresh', refresh);
 }
 
 function clearToken() {
   S.token = null;
   S.role = null;
+  S.refresh = null;
   sessionStorage.removeItem('token');
   sessionStorage.removeItem('role');
+  sessionStorage.removeItem('refresh');
 }
 
 function stopChat() {
@@ -57,7 +65,33 @@ const safe = fn => async (...args) => {
 const btn = (label, fn, cls = '') =>
   h('button', { class: cls, type: 'button', onclick: safe(fn) }, label);
 
-async function api(method, path, body) {
+let refreshing = null;
+
+async function doRefresh() {
+  if (!S.refresh) return false;
+  try {
+    const res = await fetch('/api/auth/refresh', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken: S.refresh }),
+    });
+    if (!res.ok) return false;
+    const d = await res.json();
+    saveToken(d.accessToken, d.role, d.refreshToken);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function tryRefresh() {
+  if (!refreshing) {
+    refreshing = doRefresh().finally(() => { refreshing = null; });
+  }
+  return refreshing;
+}
+
+async function api(method, path, body, canRetry = true) {
   const headers = { 'Content-Type': 'application/json' };
   if (S.token) headers['Authorization'] = 'Bearer ' + S.token;
 
@@ -68,6 +102,9 @@ async function api(method, path, body) {
   });
 
   if (res.status === 401 && !path.startsWith('/api/auth/')) {
+    if (canRetry && await tryRefresh()) {
+      return api(method, path, body, false);
+    }
     clearToken();
     viewAuth('login');
     throw new Error('Session expire ho gaya, dobara login karo');
@@ -104,7 +141,7 @@ function viewAuth(mode = 'login', email = '') {
 
     if (mode === 'login') {
       const d = await api('POST', '/api/auth/login', { email: emailIn.value, password: passIn.value });
-      saveToken(d.accessToken, d.role);
+      saveToken(d.accessToken, d.role, d.refreshToken);
       viewHome();
     } else if (mode === 'register') {
       const d = await api('POST', '/api/auth/register', { email: emailIn.value, password: passIn.value });
@@ -149,7 +186,12 @@ function setNav() {
   $nav.replaceChildren(...items);
 }
 
-function logout() {
+async function logout() {
+  try {
+    if (S.refresh) await api('POST', '/api/auth/logout', { refreshToken: S.refresh });
+  } catch (e) {
+    // server tak na pahunche to bhi browser se token hata denge
+  }
   clearToken();
   viewAuth('login');
 }
