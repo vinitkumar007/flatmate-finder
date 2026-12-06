@@ -25,6 +25,7 @@ public class AuthService {
 
     private static final int MAX_OTP_TRIES = 5;
     private static final Duration OTP_VALID = Duration.ofMinutes(10);
+    private static final int OTP_COOLDOWN_SECONDS = 60;
     private static final int MAX_FAILED_LOGINS = 5;
     private static final Duration LOCK_TIME = Duration.ofMinutes(15);
     private static final Duration REFRESH_VALID = Duration.ofDays(7);
@@ -58,6 +59,21 @@ public class AuthService {
         User u = new User();
         u.setEmail(e);
         u.setPasswordHash(encoder.encode(password));
+        issueOtp(u);
+        users.save(u);
+    }
+
+    @Transactional
+    public void resendOtp(String email) {
+        User u = users.findByEmail(email.trim().toLowerCase()).orElse(null);
+
+        if (u == null || u.isVerified()) {
+            return;
+        }
+        if (u.getOtpExpiry() != null
+                && Instant.now().isBefore(u.getOtpExpiry().minus(OTP_VALID).plusSeconds(OTP_COOLDOWN_SECONDS))) {
+            return;
+        }
         issueOtp(u);
         users.save(u);
     }
