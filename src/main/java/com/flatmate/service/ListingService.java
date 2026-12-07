@@ -44,3 +44,32 @@ public class ListingService {
         }
         return out;
     }
+        public ListingView getPublic(Long id, Long viewerId) {
+        Listing l = listings.findById(id)
+                .filter(x -> "ACTIVE".equals(x.getStatus()))
+                .orElseThrow(() -> new ApiException(404, "Listing nahi mili"));
+        return view(l, viewerId);
+    }
+
+    public List<ListingView> mine(Long me) {
+        List<ListingView> out = new ArrayList<>();
+        for (Listing l : listings.findByOwnerIdAndStatusOrderByIdDesc(me, "ACTIVE")) {
+            out.add(view(l, me));
+        }
+        return out;
+    }
+
+    @Transactional
+    public ListingView create(Long me, ListingRequest r) {
+        if (profiles.findById(me).isEmpty()) {
+            throw new ApiException(400, "Pehle apna profile complete karo");
+        }
+        if (listings.countByOwnerIdAndStatus(me, "ACTIVE") >= MAX_ACTIVE) {
+            throw new ApiException(429, "Aap zyada se zyada " + MAX_ACTIVE + " listings rakh sakte hain");
+        }
+
+        Listing l = new Listing();
+        l.setOwnerId(me);
+        apply(l, r);
+        return view(listings.save(l), me);
+    }
