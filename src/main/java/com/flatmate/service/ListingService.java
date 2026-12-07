@@ -73,3 +73,46 @@ public class ListingService {
         apply(l, r);
         return view(listings.save(l), me);
     }
+        @Transactional
+    public ListingView update(Long me, Long id, ListingRequest r) {
+        Listing l = ownedActive(me, id);
+        apply(l, r);
+        return view(l, me);
+    }
+
+    @Transactional
+    public void remove(Long me, Long id) {
+        Listing l = ownedActive(me, id);
+        l.setStatus("REMOVED");
+    }
+
+    private Listing ownedActive(Long me, Long id) {
+        Listing l = listings.findById(id)
+                .orElseThrow(() -> new ApiException(404, "Listing nahi mili"));
+        if (!l.getOwnerId().equals(me) || !"ACTIVE".equals(l.getStatus())) {
+            throw new ApiException(404, "Listing nahi mili");
+        }
+        return l;
+    }
+
+    private void apply(Listing l, ListingRequest r) {
+        l.setTitle(r.title().trim());
+        l.setDescription(r.description().trim());
+        l.setHomeType(r.homeType());
+        l.setCity(r.city().trim().toLowerCase());
+        l.setArea(r.area().trim().toLowerCase());
+        l.setRent(r.rent());
+        l.setDeposit(r.deposit());
+        l.setFurnishing(r.furnishing());
+        l.setAvailableFrom(r.availableFrom());
+        l.setGenderPref(r.genderPref());
+        l.setOwnerDeclared(true);
+    }
+
+    private ListingView view(Listing l, Long viewerId) {
+        boolean mine = viewerId != null && viewerId.equals(l.getOwnerId());
+        return new ListingView(l.getId(), l.getTitle(), l.getDescription(), l.getHomeType(),
+                l.getCity(), l.getArea(), l.getRent(), l.getDeposit(), l.getFurnishing(),
+                l.getAvailableFrom(), l.getGenderPref(), l.getCreatedAt(), mine);
+    }
+}
