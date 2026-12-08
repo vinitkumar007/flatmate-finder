@@ -23,6 +23,7 @@ public class Report {
 
     private Long reporterId;
     private Long reportedId;
+    private Long listingId;
 
     @Column(length = 300)
     private String reason;
