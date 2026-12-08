@@ -37,6 +37,7 @@ public class SecurityConfig {
                 if (devTools) {
                     a.requestMatchers(PathRequest.toH2Console()).permitAll();
                 }
+                a.requestMatchers(HttpMethod.GET, "/api/public/**").permitAll();
                 a.requestMatchers("/api/auth/**").permitAll();
                 a.requestMatchers("/api/admin/**").hasRole("ADMIN");
                 a.requestMatchers("/api/**").authenticated();
