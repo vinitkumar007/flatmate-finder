@@ -141,3 +141,28 @@ public class ListingActionService {
             r.setStatus("ACCEPTED");
         }
     }
+        @Transactional
+    public void reportListing(Long me, Long listingId, String reason) {
+        Listing l = activeListing(listingId);
+
+        if (l.getOwnerId().equals(me)) {
+            throw new ApiException(400, "Apni hi listing ko report nahi kar sakte");
+        }
+        if (reports.existsByReporterIdAndListingId(me, listingId)) {
+            return;
+        }
+
+        Report r = new Report();
+        r.setReporterId(me);
+        r.setReportedId(l.getOwnerId());
+        r.setListingId(listingId);
+        r.setReason(reason.trim());
+        reports.save(r);
+    }
+
+    private Listing activeListing(Long id) {
+        return listings.findById(id)
+                .filter(x -> "ACTIVE".equals(x.getStatus()))
+                .orElseThrow(() -> new ApiException(404, "Listing nahi mili"));
+    }
+}
