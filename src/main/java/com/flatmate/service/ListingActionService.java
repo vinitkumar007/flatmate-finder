@@ -104,3 +104,40 @@ public class ListingActionService {
         }
         return out;
     }
+        @Transactional
+    public void respond(Long me, Long interestId, boolean accept) {
+        ListingInterest i = interests.findById(interestId)
+                .orElseThrow(() -> new ApiException(404, "Interest nahi mila"));
+
+        if (!i.getOwnerId().equals(me)) {
+            throw new ApiException(404, "Interest nahi mila");
+        }
+        if (!"PENDING".equals(i.getStatus())) {
+            throw new ApiException(409, "Is interest pe pehle hi jawab ho chuka hai");
+        }
+
+        if (!accept) {
+            i.setStatus("REJECTED");
+            return;
+        }
+        if (blocks.existsBetween(me, i.getSeekerId())) {
+            throw new ApiException(404, "Interest nahi mila");
+        }
+        i.setStatus("ACCEPTED");
+        connect(i.getSeekerId(), me);
+    }
+
+    private void connect(Long seeker, Long owner) {
+        List<MatchRequest> existing = requests.between(seeker, owner);
+        if (existing.isEmpty()) {
+            MatchRequest r = new MatchRequest();
+            r.setSenderId(seeker);
+            r.setReceiverId(owner);
+            r.setStatus("ACCEPTED");
+            requests.save(r);
+            return;
+        }
+        for (MatchRequest r : existing) {
+            r.setStatus("ACCEPTED");
+        }
+    }
