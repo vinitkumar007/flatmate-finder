@@ -77,3 +77,30 @@ public class ListingActionService {
         i.setOwnerId(owner);
         interests.save(i);
     }
+        public List<InterestView> incoming(Long me) {
+        List<InterestView> out = new ArrayList<>();
+
+        for (ListingInterest i : interests.findByOwnerIdAndStatusOrderByIdDesc(me, "PENDING")) {
+            if (blocks.existsBetween(me, i.getSeekerId())) {
+                continue;
+            }
+            String title = listings.findById(i.getListingId()).map(Listing::getTitle).orElse("Listing");
+            profiles.findById(i.getSeekerId()).ifPresent(p -> out.add(new InterestView(
+                    i.getId(), i.getListingId(), title, p.getUserId(),
+                    p.getName(), p.getAge(), p.getOccupation())));
+        }
+        return out;
+    }
+
+    public List<SentInterestView> sent(Long me) {
+        List<SentInterestView> out = new ArrayList<>();
+
+        for (ListingInterest i : interests.findBySeekerIdOrderByIdDesc(me)) {
+            String title = listings.findById(i.getListingId())
+                    .filter(l -> "ACTIVE".equals(l.getStatus()))
+                    .map(Listing::getTitle)
+                    .orElse("Listing hata di gayi");
+            out.add(new SentInterestView(i.getId(), i.getListingId(), title, i.getStatus()));
+        }
+        return out;
+    }
