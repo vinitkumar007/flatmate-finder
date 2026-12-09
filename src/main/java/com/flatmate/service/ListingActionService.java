@@ -1,0 +1,79 @@
+package com.flatmate.service;
+
+import com.flatmate.dto.InterestView;
+import com.flatmate.dto.SentInterestView;
+import com.flatmate.exception.ApiException;
+import com.flatmate.model.Listing;
+import com.flatmate.model.ListingInterest;
+import com.flatmate.model.MatchRequest;
+import com.flatmate.model.Report;
+import com.flatmate.repository.BlockRepository;
+import com.flatmate.repository.ListingInterestRepository;
+import com.flatmate.repository.ListingRepository;
+import com.flatmate.repository.MatchRequestRepository;
+import com.flatmate.repository.ProfileRepository;
+import com.flatmate.repository.ReportRepository;
+import com.flatmate.repository.UserRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.ArrayList;
+import java.util.List;
+
+@Service
+public class ListingActionService {
+
+    private static final int MAX_PENDING = 20;
+
+    private final ListingRepository listings;
+    private final ListingInterestRepository interests;
+    private final ProfileRepository profiles;
+    private final UserRepository users;
+    private final MatchRequestRepository requests;
+    private final BlockRepository blocks;
+    private final ReportRepository reports;
+
+    public ListingActionService(ListingRepository listings, ListingInterestRepository interests,
+                                ProfileRepository profiles, UserRepository users,
+                                MatchRequestRepository requests, BlockRepository blocks,
+                                ReportRepository reports) {
+        this.listings = listings;
+        this.interests = interests;
+        this.profiles = profiles;
+        this.users = users;
+        this.requests = requests;
+        this.blocks = blocks;
+        this.reports = reports;
+    }
+
+    @Transactional
+    public void send(Long me, Long listingId) {
+        Listing l = activeListing(listingId);
+        Long owner = l.getOwnerId();
+
+        if (owner.equals(me)) {
+            throw new ApiException(400, "Apni hi listing me interest nahi bhej sakte");
+        }
+        if (profiles.findById(me).isEmpty()) {
+            throw new ApiException(400, "Pehle apna profile complete karo");
+        }
+        users.findById(owner)
+                .filter(u -> u.isVerified() && !u.isBanned())
+                .orElseThrow(() -> new ApiException(404, "Listing nahi mili"));
+
+        if (blocks.existsBetween(me, owner)) {
+            throw new ApiException(404, "Listing nahi mili");
+        }
+        if (interests.existsByListingIdAndSeekerId(listingId, me)) {
+            throw new ApiException(409, "Aap pehle hi interest bhej chuke hain");
+        }
+        if (interests.countBySeekerIdAndStatus(me, "PENDING") >= MAX_PENDING) {
+            throw new ApiException(429, "Bahut saare pending interests hain. Pehle unke jawab ka wait karo.");
+        }
+
+        ListingInterest i = new ListingInterest();
+        i.setListingId(listingId);
+        i.setSeekerId(me);
+        i.setOwnerId(owner);
+        interests.save(i);
+    }
