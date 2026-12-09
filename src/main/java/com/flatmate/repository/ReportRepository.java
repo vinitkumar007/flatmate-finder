@@ -8,4 +8,6 @@ import java.util.List;
 public interface ReportRepository extends JpaRepository<Report, Long> {
 
     List<Report> findByResolvedFalseOrderByCreatedAtDesc();
+    boolean existsByReporterIdAndListingId(Long reporterId, Long listingId);
 }
+
