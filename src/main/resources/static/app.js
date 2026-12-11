@@ -209,7 +209,7 @@ const FIELDS = [
   ['name', 'Naam', 'text'],
   ['age', 'Age', 'number'],
   ['gender', 'Gender', 'select', ['MALE', 'FEMALE', 'OTHER']],
-  ['occupation', 'Work (Job / Student)', 'text'],
+  ['occupation', 'KAAM (Job / Student)', 'text'],
   ['phone', 'Phone number (dusron ko nahi dikhega)', 'text'],
   ['city', 'City', 'text'],
   ['area', 'Area (jaise Marathahalli)', 'text'],
