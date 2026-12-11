@@ -160,7 +160,7 @@ function viewAuth(mode = 'login', email = '') {
     mode !== 'verify' ? h('label', {}, 'Password', passIn) : null,
     mode === 'register' ? h('p', { class: 'muted' }, 'Kam se kam 8 character: capital letter, small letter aur number zaroori hai.') : null,
     mode === 'verify' ? h('label', {}, 'OTP', otpIn) : null,
-    mode === 'verify' ? h('p', { class: 'muted' }, 'OTP aapke email par bheja gaya hai (10 minute tak chalega).') : null,
+    mode === 'verify' ? h('p', { class: 'muted' }, 'OTP aapke valid  email par bheja gaya hai (10 minute tak chalega).') : null,
     h('button', { type: 'submit' }, titles[mode]),
     mode === 'verify' ? btn('OTP dobara bhejo', async () => {
       const d = await api('POST', '/api/auth/resend-otp', { email: emailIn.value });
@@ -195,7 +195,7 @@ async function logout() {
   try {
     if (S.refresh) await api('POST', '/api/auth/logout', { refreshToken: S.refresh });
   } catch (e) {
-    // server tak na pahunche to bhi browser se token hata denge
+    // 
   }
   clearToken();
   viewAuth('login');
@@ -209,7 +209,7 @@ const FIELDS = [
   ['name', 'Naam', 'text'],
   ['age', 'Age', 'number'],
   ['gender', 'Gender', 'select', ['MALE', 'FEMALE', 'OTHER']],
-  ['occupation', 'Kaam (Job / Student)', 'text'],
+  ['occupation', 'Work (Job / Student)', 'text'],
   ['phone', 'Phone number (dusron ko nahi dikhega)', 'text'],
   ['city', 'City', 'text'],
   ['area', 'Area (jaise Marathahalli)', 'text'],
