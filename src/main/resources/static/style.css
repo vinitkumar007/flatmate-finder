@@ -63,7 +63,7 @@ button {
 }
 
 button:hover {
-  background: #155a9f;
+  background: #155a9fddcf;
 }
 header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 header h1 { margin-right: auto; }
