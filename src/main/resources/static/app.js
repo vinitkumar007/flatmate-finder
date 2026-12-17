@@ -6,6 +6,17 @@ const S = {
   role: sessionStorage.getItem('role'),
 };
 let chatTimer = null;
+let afterLogin = null;
+const F = { city: '', area: '', maxRent: '', homeType: '', page: 0 };
+
+const HOME_TYPES = { ROOM: 'Room', ONE_RK: '1 RK', ONE_BHK: '1 BHK', TWO_BHK: '2 BHK', THREE_BHK_PLUS: '3+ BHK', PG: 'PG' };
+const FURNISHING = { UNFURNISHED: 'Unfurnished', SEMI: 'Semi-furnished', FURNISHED: 'Furnished' };
+const GENDER_PREF = { ANY: 'Koi bhi', MALE: 'Sirf ladke', FEMALE: 'Sirf ladkiyan' };
+const INTEREST_STATUS = {
+  PENDING: 'Owner ke jawab ka intezaar',
+  ACCEPTED: 'Accept ho gaya. Connections me phone aur chat milegi',
+  REJECTED: 'Reject ho gaya',
+};
 
 const $main = document.getElementById('main');
 const $nav = document.getElementById('nav');
@@ -128,7 +139,7 @@ async function api(method, path, body, canRetry = true) {
 
 function viewAuth(mode = 'login', email = '') {
   stopChat();
-  $nav.replaceChildren();
+  $nav.replaceChildren(btn('Flats', viewListings, 'link'));
 
   const titles = { login: 'Login', register: 'Naya account banao', verify: 'OTP verify karo' };
 
@@ -142,7 +153,13 @@ function viewAuth(mode = 'login', email = '') {
     if (mode === 'login') {
       const d = await api('POST', '/api/auth/login', { email: emailIn.value, password: passIn.value });
       saveToken(d.accessToken, d.role, d.refreshToken);
-      viewHome();
+      const next = afterLogin;
+      afterLogin = null;
+      if (next) {
+        await safe(next)();
+      } else {
+        viewHome();
+      }
     } else if (mode === 'register') {
       const d = await api('POST', '/api/auth/register', { email: emailIn.value, password: passIn.value });
       toast(d.message);
@@ -160,7 +177,7 @@ function viewAuth(mode = 'login', email = '') {
     mode !== 'verify' ? h('label', {}, 'Password', passIn) : null,
     mode === 'register' ? h('p', { class: 'muted' }, 'Kam se kam 8 character: capital letter, small letter aur number zaroori hai.') : null,
     mode === 'verify' ? h('label', {}, 'OTP', otpIn) : null,
-    mode === 'verify' ? h('p', { class: 'muted' }, 'OTP aapke valid  email par bheja gaya hai (10 minute tak chalega).') : null,
+    mode === 'verify' ? h('p', { class: 'muted' }, 'OTP aapke email par bheja gaya hai (10 minute tak chalega).') : null,
     h('button', { type: 'submit' }, titles[mode]),
     mode === 'verify' ? btn('OTP dobara bhejo', async () => {
       const d = await api('POST', '/api/auth/resend-otp', { email: emailIn.value });
@@ -179,15 +196,23 @@ function viewAuth(mode = 'login', email = '') {
 
 function setNav() {
   stopChat();
-  const items = [
-    btn('Suggestions', viewSuggestions, 'link'),
-    btn('Requests', viewRequests, 'link'),
-    btn('Connections', viewConnections, 'link'),
-    btn('Mera profile', viewProfile, 'link'),
-    btn('Blocked', viewBlocked, 'link'),
-  ];
-  if (S.role === 'ADMIN') items.push(btn('Admin', viewAdmin, 'link'));
-  items.push(btn('Logout', logout, 'link'));
+  afterLogin = null;
+  const items = [btn('Flats', viewListings, 'link')];
+
+  if (!S.token) {
+    items.push(btn('Login', () => viewAuth('login'), 'link'));
+    items.push(btn('Naya account', () => viewAuth('register'), 'link'));
+  } else {
+    items.push(btn('Flatmates', viewSuggestions, 'link'));
+    items.push(btn('Meri listings', viewMyListings, 'link'));
+    items.push(btn('Interests', viewInterests, 'link'));
+    items.push(btn('Requests', viewRequests, 'link'));
+    items.push(btn('Connections', viewConnections, 'link'));
+    items.push(btn('Mera profile', viewProfile, 'link'));
+    items.push(btn('Blocked', viewBlocked, 'link'));
+    if (S.role === 'ADMIN') items.push(btn('Admin', viewAdmin, 'link'));
+    items.push(btn('Logout', logout, 'link'));
+  }
   $nav.replaceChildren(...items);
 }
 
@@ -195,7 +220,7 @@ async function logout() {
   try {
     if (S.refresh) await api('POST', '/api/auth/logout', { refreshToken: S.refresh });
   } catch (e) {
-    // 
+    // server tak na pahunche to bhi browser se token hata denge
   }
   clearToken();
   viewAuth('login');
@@ -209,7 +234,7 @@ const FIELDS = [
   ['name', 'Naam', 'text'],
   ['age', 'Age', 'number'],
   ['gender', 'Gender', 'select', ['MALE', 'FEMALE', 'OTHER']],
-  ['occupation', 'KAAM (Job / Student)', 'text'],
+  ['occupation', 'Kaam (Job / Student)', 'text'],
   ['phone', 'Phone number (dusron ko nahi dikhega)', 'text'],
   ['city', 'City', 'text'],
   ['area', 'Area (jaise Marathahalli)', 'text'],
@@ -454,10 +479,28 @@ async function viewAdmin() {
     return;
   }
 
-  $main.replaceChildren(head, ...list.map(r => {
+  const cards = await Promise.all(list.map(async r => {
+    let listing = null;
+    if (r.listingId) {
+      try {
+        listing = await api('GET', '/api/admin/listings/' + r.listingId);
+      } catch (e) {
+        listing = null;
+      }
+    }
+
     const card = h('div', { class: 'card' },
-      h('p', {}, 'User #' + r.reportedId + ' ko User #' + r.reporterId + ' ne report kiya'),
+      h('p', {}, 'User #' + r.reportedId + ' ko User #' + r.reporterId + ' ne report kiya'
+        + (r.listingId ? ' (Listing #' + r.listingId + ')' : '')),
+      listing ? h('h3', {}, listing.title + ' | Rs ' + listing.rent + ' | ' + listing.status) : null,
+      listing ? h('p', {}, listing.area + ', ' + listing.city) : null,
+      listing ? h('p', { class: 'muted' }, listing.description) : null,
       h('p', { class: 'muted' }, 'Wajah: ' + r.reason),
+      listing && listing.status === 'ACTIVE' ? btn('Listing hatao', async () => {
+        if (!confirm('Listing #' + r.listingId + ' hatani hai?')) return;
+        const d = await api('POST', '/api/admin/listings/' + r.listingId + '/remove');
+        toast(d.message);
+      }, 'danger') : null,
       btn('User ko ban karo', async () => {
         if (!confirm('User #' + r.reportedId + ' ko ban karna hai?')) return;
         const d = await api('POST', '/api/admin/ban/' + r.reportedId);
@@ -471,6 +514,8 @@ async function viewAdmin() {
     );
     return card;
   }));
+
+  $main.replaceChildren(head, ...cards);
 }
 
 async function viewBlocked() {
@@ -497,9 +542,269 @@ async function viewBlocked() {
   }));
 }
 
-function viewHome() {
-  safe(viewSuggestions)();
+function requireLogin(next) {
+  if (S.token) return true;
+  afterLogin = next;
+  toast('Is kaam ke liye pehle login karo. Login ke baad yahin wapas aa jaoge.');
+  viewAuth('login');
+  return false;
 }
 
-if (S.token) viewHome();
-else viewAuth('login');
+function titleCase(text) {
+  return String(text || '').replace(/\b\w/g, c => c.toUpperCase());
+}
+
+function selectFrom(map, value, anyLabel) {
+  const options = [];
+  if (anyLabel) options.push(h('option', { value: '' }, anyLabel));
+  for (const [key, label] of Object.entries(map)) {
+    options.push(h('option', { value: key }, label));
+  }
+  const select = h('select', {}, options);
+  select.value = value ?? '';
+  return select;
+}
+
+function listingsQuery() {
+  const q = new URLSearchParams();
+  if (F.city) q.set('city', F.city);
+  if (F.area) q.set('area', F.area);
+  if (F.maxRent) q.set('maxRent', F.maxRent);
+  if (F.homeType) q.set('homeType', F.homeType);
+  q.set('page', F.page);
+  return q.toString();
+}
+
+function listingCard(l) {
+  return h('div', { class: 'card' },
+    h('span', { class: 'price' }, 'Rs ' + l.rent + ' / mahina'),
+    h('h3', {}, l.title),
+    h('p', {}, HOME_TYPES[l.homeType] + ' | ' + FURNISHING[l.furnishing] + ' | '
+      + titleCase(l.area) + ', ' + titleCase(l.city)),
+    h('p', {}, 'Deposit Rs ' + l.deposit + ' | Khali: ' + l.availableFrom + ' | ' + GENDER_PREF[l.genderPref]),
+    h('p', { class: 'muted' }, l.description),
+    l.mine
+      ? h('p', { class: 'muted' }, 'Ye aapki listing hai. Badalne ke liye Meri listings kholo.')
+      : h('div', {},
+          btn('Interested hoon', () => sendInterest(l.id)),
+          btn('Report', () => reportListing(l.id), 'danger'))
+  );
+}
+
+async function viewListings() {
+  setNav();
+
+  const city = h('input', { maxlength: '40', value: F.city });
+  const area = h('input', { maxlength: '40', value: F.area });
+  const rent = h('input', { type: 'number', value: F.maxRent });
+  const type = selectFrom(HOME_TYPES, F.homeType, 'Koi bhi');
+
+  const filter = h('form', {
+      class: 'card filters',
+      onsubmit: safe(async ev => {
+        ev.preventDefault();
+        F.city = city.value.trim();
+        F.area = area.value.trim();
+        F.maxRent = rent.value.trim();
+        F.homeType = type.value;
+        F.page = 0;
+        await viewListings();
+      }),
+    },
+    h('label', {}, 'City', city),
+    h('label', {}, 'Area', area),
+    h('label', {}, 'Max kiraya', rent),
+    h('label', {}, 'Type', type),
+    h('button', { type: 'submit' }, 'Dhundo')
+  );
+
+  const list = await api('GET', '/api/public/listings?' + listingsQuery());
+
+  const pager = h('div', { class: 'pager' },
+    F.page > 0 ? btn('Pichla page', async () => { F.page--; await viewListings(); }, 'link') : null,
+    list.length === 20 ? btn('Agla page', async () => { F.page++; await viewListings(); }, 'link') : null
+  );
+
+  const parts = [
+    h('h2', {}, 'Flats aur rooms'),
+    !S.token ? h('p', { class: 'muted' }, 'Bina login ke sab listings dekho. Owner se baat karne ke liye login karna padega.') : null,
+    btn('Apna flat list karo', startListing),
+    filter,
+    ...(list.length ? list.map(listingCard) : [h('p', { class: 'card muted' }, 'Is filter me abhi koi listing nahi hai.')]),
+    pager,
+  ];
+  $main.replaceChildren(...parts.filter(Boolean));
+}
+
+async function sendInterest(id, fromLogin = false) {
+  if (!requireLogin(() => sendInterest(id, true))) return;
+
+  try {
+    const d = await api('POST', '/api/listings/' + id + '/interest');
+    toast(d.message);
+  } catch (e) {
+    if (e.status === 400 && /profile/i.test(e.message)) {
+      toast(e.message, true);
+      return viewProfile();
+    }
+    toast(e.message, true);
+  }
+  if (fromLogin) await viewListings();
+}
+
+async function reportListing(id, fromLogin = false) {
+  if (!requireLogin(() => reportListing(id, true))) return;
+
+  const reason = prompt('Report ki wajah likho:');
+  if (reason && reason.trim()) {
+    const d = await api('POST', '/api/listings/' + id + '/report', { reason });
+    toast(d.message);
+  }
+  if (fromLogin) await viewListings();
+}
+
+async function startListing() {
+  if (!requireLogin(startListing)) return;
+  await viewMyListings();
+}
+
+async function viewMyListings() {
+  setNav();
+
+  const list = await api('GET', '/api/listings/mine');
+
+  const cards = list.map(l => {
+    const card = h('div', { class: 'card' },
+      h('span', { class: 'price' }, 'Rs ' + l.rent),
+      h('h3', {}, l.title),
+      h('p', {}, HOME_TYPES[l.homeType] + ' | ' + titleCase(l.area) + ', ' + titleCase(l.city)),
+      btn('Badlo', () => viewListingForm(l)),
+      btn('Hatao', async () => {
+        if (!confirm('Ye listing hatani hai?')) return;
+        const d = await api('DELETE', '/api/listings/' + l.id);
+        toast(d.message);
+        card.remove();
+      }, 'danger')
+    );
+    return card;
+  });
+
+  $main.replaceChildren(
+    h('h2', {}, 'Meri listings'),
+    btn('Naya listing banao', () => viewListingForm(null)),
+    ...(cards.length ? cards : [h('p', { class: 'card muted' }, 'Aapne abhi koi listing nahi banayi.')])
+  );
+}
+
+async function viewListingForm(existing) {
+  setNav();
+
+  const l = existing || { homeType: 'ONE_RK', furnishing: 'SEMI', genderPref: 'ANY' };
+
+  const title = h('input', { maxlength: '80', value: l.title ?? '' });
+  const description = h('textarea', { rows: '4', maxlength: '1000' });
+  description.value = l.description ?? '';
+  const homeType = selectFrom(HOME_TYPES, l.homeType);
+  const city = h('input', { maxlength: '40', value: l.city ? titleCase(l.city) : '' });
+  const area = h('input', { maxlength: '40', value: l.area ? titleCase(l.area) : '' });
+  const rent = h('input', { type: 'number', value: l.rent ?? '' });
+  const deposit = h('input', { type: 'number', value: l.deposit ?? '' });
+  const furnishing = selectFrom(FURNISHING, l.furnishing);
+  const availableFrom = h('input', { type: 'date', value: l.availableFrom ?? '' });
+  const genderPref = selectFrom(GENDER_PREF, l.genderPref);
+  const declared = h('input', { type: 'checkbox' });
+  declared.checked = !!existing;
+
+  const form = h('form', {
+      class: 'card',
+      onsubmit: safe(async ev => {
+        ev.preventDefault();
+        const body = {
+          title: title.value.trim(),
+          description: description.value.trim(),
+          homeType: homeType.value,
+          city: city.value.trim(),
+          area: area.value.trim(),
+          rent: Number(rent.value),
+          deposit: Number(deposit.value),
+          furnishing: furnishing.value,
+          availableFrom: availableFrom.value,
+          genderPref: genderPref.value,
+          ownerDeclared: declared.checked,
+        };
+        if (existing) {
+          await api('PUT', '/api/listings/' + existing.id, body);
+        } else {
+          await api('POST', '/api/listings', body);
+        }
+        toast(existing ? 'Listing badal gayi' : 'Listing ban gayi');
+        await viewMyListings();
+      }),
+    },
+    h('h2', {}, existing ? 'Listing badlo' : 'Naya listing'),
+    h('label', {}, 'Title (jaise: 1RK Marathahalli me)', title),
+    h('label', {}, 'Ghar ke baare me likho', description),
+    h('label', {}, 'Kaisa ghar', homeType),
+    h('label', {}, 'City', city),
+    h('label', {}, 'Area', area),
+    h('label', {}, 'Kiraya (Rs per mahina)', rent),
+    h('label', {}, 'Deposit (Rs)', deposit),
+    h('label', {}, 'Furnishing', furnishing),
+    h('label', {}, 'Kab se khali hai', availableFrom),
+    h('label', {}, 'Kaun reh sakta hai', genderPref),
+    h('label', { class: 'row' }, declared, 'Main is ghar ka owner ya rehne wala hoon, broker nahi'),
+    h('button', { type: 'submit' }, 'Listing save karo'),
+    btn('Wapas', viewMyListings, 'link')
+  );
+
+  $main.replaceChildren(form);
+}
+
+async function viewInterests() {
+  setNav();
+
+  const incoming = await api('GET', '/api/listings/interests/incoming');
+  const sent = await api('GET', '/api/listings/interests/sent');
+
+  const parts = [h('h2', {}, 'Meri listings par aaye interests')];
+
+  if (!incoming.length) {
+    parts.push(h('p', { class: 'card muted' }, 'Abhi koi naya interest nahi hai.'));
+  }
+  for (const i of incoming) {
+    const card = h('div', { class: 'card' },
+      h('h3', {}, i.seekerName + ', ' + i.seekerAge),
+      h('p', {}, i.seekerOccupation + ' | Listing: ' + i.listingTitle),
+      btn('Accept', async () => {
+        const d = await api('POST', '/api/listings/interests/' + i.id + '/accept');
+        toast(d.message);
+        card.remove();
+      }),
+      btn('Reject', async () => {
+        const d = await api('POST', '/api/listings/interests/' + i.id + '/reject');
+        toast(d.message);
+        card.remove();
+      }, 'danger')
+    );
+    parts.push(card);
+  }
+
+  parts.push(h('h2', {}, 'Maine jahan interest bheja'));
+  if (!sent.length) {
+    parts.push(h('p', { class: 'card muted' }, 'Aapne abhi kisi listing me interest nahi bheja.'));
+  }
+  for (const s of sent) {
+    parts.push(h('div', { class: 'card' },
+      h('h3', {}, s.listingTitle),
+      h('p', { class: 'muted' }, INTEREST_STATUS[s.status] || s.status)
+    ));
+  }
+
+  $main.replaceChildren(...parts);
+}
+
+function viewHome() {
+  safe(viewListings)();
+}
+
+safe(viewListings)();
