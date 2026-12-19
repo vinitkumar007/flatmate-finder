@@ -791,7 +791,7 @@ async function viewInterests() {
 
   parts.push(h('h2', {}, 'Maine jahan interest bheja'));
   if (!sent.length) {
-    parts.push(h('p', { class: 'card muted' }, 'Aapne abhi kisi listing me interest nahi bheja.'));
+    parts.push(h('p', { class: 'card muted' }, 'Aapne abhi kisi listing me interest nahi bheja..'));
   }
   for (const s of sent) {
     parts.push(h('div', { class: 'card' },
