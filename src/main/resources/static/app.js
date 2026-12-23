@@ -13,7 +13,7 @@ const HOME_TYPES = { ROOM: 'Room', ONE_RK: '1 RK', ONE_BHK: '1 BHK', TWO_BHK: '2
 const FURNISHING = { UNFURNISHED: 'Unfurnished', SEMI: 'Semi-furnished', FURNISHED: 'Furnished' };
 const GENDER_PREF = { ANY: 'Koi bhi', MALE: 'Sirf ladke', FEMALE: 'Sirf ladkiyan' };
 const INTEREST_STATUS = {
-  PENDING: 'Owner ke jawab ka intezaar',
+  PENDING: 'Owner ke jawab ka intezaar kro ',
   ACCEPTED: 'Accept ho gaya. Connections me phone aur chat milegi',
   REJECTED: 'Reject ho gaya',
 };
