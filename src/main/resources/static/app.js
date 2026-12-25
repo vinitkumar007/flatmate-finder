@@ -175,7 +175,7 @@ function viewAuth(mode = 'login', email = '') {
     h('h2', {}, titles[mode]),
     h('label', {}, 'Email', emailIn),
     mode !== 'verify' ? h('label', {}, 'Password', passIn) : null,
-    mode === 'register' ? h('p', { class: 'muted' }, 'Kam se kam 8 character: capital letter, small letter aur number zaroori hai.') : null,
+    mode === 'register' ? h('p', { class: 'muted' }, 'Kam se kam 8 character:... capital letter, small letter aur number zaroori hai.') : null,
     mode === 'verify' ? h('label', {}, 'OTP', otpIn) : null,
     mode === 'verify' ? h('p', { class: 'muted' }, 'OTP aapke email par bheja gaya hai (10 minute tak chalega).') : null,
     h('button', { type: 'submit' }, titles[mode]),
